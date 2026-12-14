@@ -1,0 +1,23 @@
+SAMPLE DOCUMENT — replace with your own PDFs/text files in the data/ directory.
+
+Employee Leave Policy (Sample)
+
+1. Annual leave
+Full-time employees are entitled to 25 days of paid annual leave per year,
+in addition to public holidays. Leave must be requested at least two weeks
+in advance and approved by the employee's manager.
+
+2. Sick leave
+Employees are entitled to up to 10 days of paid sick leave per year. A
+medical certificate is required for absences of three or more consecutive
+working days.
+
+3. Remote work
+Employees may work remotely up to two days per week, subject to manager
+approval and team coverage. Remote workers must be reachable during core
+hours (10:00–15:00 local time).
+
+4. Expenses
+Business travel expenses under 100 currency units may be claimed without
+prior approval. Larger expenses require written pre-approval from a manager.
+Receipts must be submitted within 30 days of the expense.
