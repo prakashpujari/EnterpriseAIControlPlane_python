@@ -7,6 +7,7 @@ from typing import Optional
 
 import redis
 from fastapi import FastAPI, HTTPException, Depends
+from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
 from src.chain import get_qa_chain
@@ -107,6 +108,15 @@ app = FastAPI(
     version="1.0.0",
     description="Retrieval-Augmented Generation API with Qdrant and Redis caching",
     lifespan=lifespan,
+)
+
+# Allow the local React test UI (frontend/, Vite dev server) to call the API
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["http://localhost:5173", "http://127.0.0.1:5173"],
+    allow_credentials=False,
+    allow_methods=["GET", "POST"],
+    allow_headers=["*"],
 )
 
 
