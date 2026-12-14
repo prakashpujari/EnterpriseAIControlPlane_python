@@ -333,4 +333,4 @@ MIT License - Feel free to use in your projects.
 
 ---
 
-**Need help?** Check [ARCHITECTURE.md](ARCHITECTURE.md) for detailed technical documentation.
+**Need help?** Check [HOW_IT_WORKS.md](HOW_IT_WORKS.md) for a full walkthrough of how the system works, how to run it, and troubleshooting; see also [ARCHITECTURE.md](ARCHITECTURE.md) for the original design notes.
