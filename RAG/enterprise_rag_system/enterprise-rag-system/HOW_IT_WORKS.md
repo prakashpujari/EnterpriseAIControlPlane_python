@@ -54,6 +54,30 @@ flowchart TD
     API -->|8. store in cache, return JSON| CLIENT
 ```
 
+### Screenshots (live system)
+
+Captured against the locally running system (backend on
+`http://localhost:8000`, React test UI on `http://localhost:5173`):
+
+**React test UI — initial state.** The health indicator shows the API,
+Qdrant (collection `rag_docs`), and Redis all connected; sample-question
+chips and the free-text question box are ready for a query.
+
+![React test UI initial state: API healthy, Qdrant and Redis connected, sample question chips and question box](screenshots/01-react-ui.png)
+
+**React test UI — answered state.** After asking, the UI shows the
+grounded answer with its inline citation, the source document, response
+latency, and a `CACHE` badge (this exact question had been asked before
+within the 1-hour TTL, so it was served from Redis in 36 ms — a first-time
+question shows `COMPUTED` instead).
+
+![React test UI answered state: CACHE badge, 36 ms, answer "Employees receive 25 days of paid annual leave per year" with source data/sample_policy.txt](screenshots/02-react-ui-answer.png)
+
+**FastAPI Swagger/OpenAPI docs** (`http://localhost:8000/docs`) — the two
+endpoints (`GET /health`, `POST /query`) and the request/response schemas.
+
+![Swagger UI for the Enterprise RAG API showing GET /health, POST /query, and the schemas](screenshots/03-api-docs.png)
+
 ---
 
 ## 2. The two lifecycles
