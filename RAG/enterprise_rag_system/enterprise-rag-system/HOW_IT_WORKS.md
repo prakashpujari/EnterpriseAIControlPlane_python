@@ -374,3 +374,103 @@ the container (or a mounted HuggingFace cache volume).
   matching `EMBEDDING_DIM`, re-ingest with `--recreate`.
 - **Streaming answers:** switch the `/query` handler to the chain’s
   `astream` and return a `StreamingResponse`.
+
+## 11. Production runbook: updating documents without stale answers
+
+Stale answers happen when the three layers disagree — source document,
+Qdrant (vector + payload), and the Redis answer cache. Remember:
+
+- **Never edit points in the Qdrant dashboard in production.** It changes
+  the payload text but not the vector, creating drift. The dashboard is
+  for viewing; the source file is the only truth.
+- **Any text change must be re-ingested** (regenerates vector + payload
+  together) **and followed by cache invalidation** — otherwise repeat
+  questions keep serving the old cached answer until the 1-hour TTL runs out.
+- **Never `--recreate` without a backup first** — it deletes the collection.
+
+### Worked example: sick leave 10 → 11 days
+
+Setup in PowerShell (project root):
+
+```powershell
+$env:QDRANT_URL = "<your-cluster-endpoint>"
+$env:QDRANT_API_KEY = "<your-qdrant-key>"
+$H = @{ "api-key" = $env:QDRANT_API_KEY }
+```
+
+**1. Snapshot the collection (cluster-side restore point)**
+
+```powershell
+Invoke-RestMethod -Method Put -Uri "$env:QDRANT_URL/collections/rag_docs/snapshots" -Headers $H
+# → note result.name, e.g. "rag_docs-1765abc.snapshot"
+Invoke-RestMethod -Method Get -Uri "$env:QDRANT_URL/collections/rag_docs/snapshots" -Headers $H  # verify listed
+```
+
+**2. Export a portable backup (vectors + payloads to a JSON file)**
+
+Scroll the collection with `with_vectors=True` (paginated via
+`next_page_offset`) and save `{"collection": ..., "points": [{id, vector,
+payload}, ...]}` to e.g. `backups/rag_docs_backup_<timestamp>.json`
+(`backups/` is gitignored). Verify the file exists and reports the
+expected point count before continuing — this is your portable restore
+path if snapshots are unavailable.
+
+**3. Edit the source document** (`data/sample_policy.txt`:
+`10 days` → `11 days`) and version it (git commit).
+
+**4. Recreate + re-ingest**
+
+```powershell
+python -m src.ingestion data/sample_policy.txt --recreate
+# → ✓ Ingestion complete: 3 chunks indexed
+```
+
+**5. Verify in Qdrant** — `rag_docs` shows 3 points, 2048d Cosine, the
+sick-leave payload now says **11**, and its vector differs from the
+backup export (proof it was re-embedded, not just re-texted).
+
+**6. Purge the stale cache entry** for affected questions:
+
+```powershell
+python -c "import redis,hashlib; q=b'How many days of sick leave are available?'; k='rag:query:'+hashlib.sha256(q).hexdigest()[:32]; print(redis.Redis().delete(k))"
+# → 1
+```
+
+(In production delete `rag:query:*` keys in batches via `SCAN`; never
+`FLUSHALL` a shared Redis.)
+
+**7. Verify in the UI** — `http://localhost:5173`: fresh ask shows
+**COMPUTED** + "11 days"; repeating shows **CACHE** + "11 days".
+
+**8. Roll back if needed**
+
+- *Snapshot:* `PUT /collections/rag_docs/snapshots/<snapshot-name>/recover`
+  with body `{"priority":"snapshot"}`.
+- *Portable:* upsert the backup JSON back
+  (`client.upsert("rag_docs", points=[PointStruct(id, vector, payload), ...])`),
+  revert the source file, purge the cache again (step 6), and re-ask —
+  you should get the old answer back.
+
+### Diagnosing a reported stale answer
+
+1. UI badge `CACHE` → cache problem; `COMPUTED` → look deeper.
+2. Check the Qdrant payload: correct text? If not, ingestion didn't run.
+3. Text correct but vector old (dashboard edit) → re-ingest (step 4).
+4. Bypass test: reword the question — a fresh wording skips the cache;
+   a correct fresh answer confirms it was only caching.
+
+### Pre-publish checklist
+
+```
+☐ Source document edited & versioned        ☐ Cache invalidated (purge/version bump)
+☐ Qdrant snapshot taken                      ☐ /health green
+☐ Portable backup exported & verified        ☐ UI: fresh = COMPUTED + new answer
+☐ Re-ingested (vector + payload together)    ☐ UI: repeat = CACHE + new answer
+☐ Ingestion chunk count checked              ☐ Rollback path ready (snapshot + old doc)
+```
+
+Longer-term improvements worth adding: purge/version-bump the cache
+automatically at the end of ingestion, deterministic point IDs for
+idempotent re-ingestion (current random IDs duplicate chunks if you
+re-ingest without `--recreate`), and blue/green collections
+(`rag_docs_v2` + alias swap) instead of in-place `--recreate`.
